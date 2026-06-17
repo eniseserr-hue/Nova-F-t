@@ -7,6 +7,7 @@ import 'package:nova_fit/providers/app_state.dart';
 void main() {
   testWidgets('NOVA FIT opens onboarding on first launch', (WidgetTester tester) async {
     final state = AppState();
+    state.isReady = true;
 
     await tester.pumpWidget(
       ChangeNotifierProvider.value(

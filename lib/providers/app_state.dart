@@ -12,7 +12,7 @@ import '../services/notification_service.dart';
 class AppState extends ChangeNotifier {
   LocalStore? _store;
 
-  bool isReady = true;
+  bool isReady = false;
   bool onboardingCompleted = false;
   AuthUser? authUser;
   bool nextStepVisible = true;
@@ -63,95 +63,108 @@ class AppState extends ChangeNotifier {
   ];
 
   Future<void> load() async {
-    _store = await LocalStore.open();
-    waterMl = _store?.get<int>('waterMl') ?? 0;
-    backendUrl = _store?.get<String>('backendUrl') ?? backendUrl;
-    onboardingCompleted = _store?.get<bool>('onboardingCompleted') ?? false;
+    try {
+      _store = await LocalStore.open();
+      waterMl = _safeGet<int>('waterMl') ?? 0;
+      backendUrl = _safeGet<String>('backendUrl') ?? backendUrl;
+      onboardingCompleted = _safeGet<bool>('onboardingCompleted') ?? false;
 
-    final authJson = _store?.get<Map>('authUser');
-    if (authJson != null) {
-      authUser = AuthUser.fromJson(authJson);
-      if (authUser?.rememberMe != true) {
-        authUser?.isLoggedIn = false;
+      final authJson = _safeGet<Map>('authUser');
+      if (authJson != null) {
+        authUser = AuthUser.fromJson(authJson);
+        if (authUser?.rememberMe != true) {
+          authUser?.isLoggedIn = false;
+          await _store?.put('authUser', authUser!.toJson());
+        }
       }
-    }
 
-    final profileJson = _store?.get<Map>('profile');
-    if (profileJson != null) {
-      profile = UserProfile.fromJson(profileJson);
-    }
-
-    final enabled = _store?.get<List>('homeCards')?.map((item) => item.toString()).toList();
-    if (enabled != null) {
-      for (final card in homeCards) {
-        card.enabled = enabled.contains(card.key);
+      final profileJson = _safeGet<Map>('profile');
+      if (profileJson != null) {
+        profile = UserProfile.fromJson(profileJson);
       }
-    }
 
-    final storedMeals = _store?.get<List>('meals');
-    if (storedMeals != null) {
-      meals
-        ..clear()
-        ..addAll(storedMeals.map((item) => Meal.fromJson(item as Map<dynamic, dynamic>)));
-    } else if (onboardingCompleted) {
-      _resetDefaultMeals();
-      await _saveMeals();
-    }
+      final enabled = _safeGet<List>('homeCards')?.map((item) => item.toString()).toList();
+      if (enabled != null) {
+        for (final card in homeCards) {
+          card.enabled = enabled.contains(card.key);
+        }
+      }
 
-    final storedActivities = _store?.get<List>('activities');
-    if (storedActivities != null) {
-      activities
-        ..clear()
-        ..addAll(storedActivities.map((item) => ActivityEntry.fromJson(item as Map<dynamic, dynamic>)));
-    }
+      final storedMeals = _safeGet<List>('meals');
+      if (storedMeals != null) {
+        meals
+          ..clear()
+          ..addAll(storedMeals.whereType<Map>().map(Meal.fromJson));
+      } else if (onboardingCompleted) {
+        _resetDefaultMeals();
+        await _saveMeals();
+      }
 
-    final storedWeights = _store?.get<List>('weights');
-    if (storedWeights != null) {
-      weights
-        ..clear()
-        ..addAll(storedWeights.map((item) => WeightEntry.fromJson(item as Map<dynamic, dynamic>)));
-    }
+      final storedActivities = _safeGet<List>('activities');
+      if (storedActivities != null) {
+        activities
+          ..clear()
+          ..addAll(storedActivities.whereType<Map>().map(ActivityEntry.fromJson));
+      }
 
-    final storedSummaries = _store?.get<Map>('dailySummaries');
-    if (storedSummaries != null) {
-      dailySummaries
-        ..clear()
-        ..addAll(storedSummaries.map((key, value) {
-          final raw = value as Map<dynamic, dynamic>;
-          return MapEntry(key.toString(), raw.map((metric, amount) => MapEntry(metric.toString(), (amount as num).toDouble())));
-        }));
-    }
+      final storedWeights = _safeGet<List>('weights');
+      if (storedWeights != null) {
+        weights
+          ..clear()
+          ..addAll(storedWeights.whereType<Map>().map(WeightEntry.fromJson));
+      }
 
-    if (dailySummaries.containsKey(_todayKey)) {
-      waterMl = (dailySummaries[_todayKey]?['water'] ?? waterMl).round();
-    }
+      final storedSummaries = _safeGet<Map>('dailySummaries');
+      if (storedSummaries != null) {
+        dailySummaries
+          ..clear()
+          ..addAll(storedSummaries.map((key, value) {
+            if (value is! Map) return MapEntry(key.toString(), <String, double>{});
+            return MapEntry(key.toString(), value.map((metric, amount) => MapEntry(metric.toString(), (amount as num?)?.toDouble() ?? 0)));
+          }));
+      }
 
-    final reminderJson = _store?.get<Map>('reminderSettings');
-    if (reminderJson != null) {
-      reminderSettings = ReminderSettings.fromJson(reminderJson);
-    }
+      if (dailySummaries.containsKey(_todayKey)) {
+        waterMl = (dailySummaries[_todayKey]?['water'] ?? waterMl).round();
+      }
 
-    final storedAlarms = _store?.get<List>('alarms');
-    if (storedAlarms != null) {
-      alarms
-        ..clear()
-        ..addAll(storedAlarms.map((item) => AlarmSchedule.fromJson(item as Map<dynamic, dynamic>)));
-    }
+      final reminderJson = _safeGet<Map>('reminderSettings');
+      if (reminderJson != null) {
+        reminderSettings = ReminderSettings.fromJson(reminderJson);
+      }
 
-    for (final raw in _store?.get<List>('favorites')?.map((item) => item.toString()).toList() ?? <String>[]) {
-      final item = jsonDecode(raw) as Map<String, dynamic>;
-      favorites.add(ProductScan(
-        name: item['name'] as String,
-        calories: item['calories'] as int,
-        protein: item['protein'] as int,
-        carbs: item['carbs'] as int,
-        fat: item['fat'] as int,
-        note: item['note'] as String,
-        barcode: item['barcode']?.toString() ?? '',
-        brand: item['brand']?.toString() ?? '',
-        serving: item['serving']?.toString() ?? '',
-        favorite: true,
-      ));
+      final storedAlarms = _safeGet<List>('alarms');
+      if (storedAlarms != null) {
+        alarms
+          ..clear()
+          ..addAll(storedAlarms.whereType<Map>().map(AlarmSchedule.fromJson));
+      }
+
+      for (final raw in _safeGet<List>('favorites')?.map((item) => item.toString()).toList() ?? <String>[]) {
+        final item = jsonDecode(raw) as Map<String, dynamic>;
+        favorites.add(ProductScan(
+          name: item['name']?.toString() ?? 'Favori ürün',
+          calories: (item['calories'] as num?)?.toInt() ?? 0,
+          protein: (item['protein'] as num?)?.toInt() ?? 0,
+          carbs: (item['carbs'] as num?)?.toInt() ?? 0,
+          fat: (item['fat'] as num?)?.toInt() ?? 0,
+          note: item['note']?.toString() ?? '',
+          barcode: item['barcode']?.toString() ?? '',
+          brand: item['brand']?.toString() ?? '',
+          serving: item['serving']?.toString() ?? '',
+          favorite: true,
+        ));
+      }
+    } catch (_) {
+      await _store?.clear();
+      onboardingCompleted = false;
+      authUser = null;
+      meals.clear();
+      activities.clear();
+      weights.clear();
+      favorites.clear();
+      alarms.clear();
+      dailySummaries.clear();
     }
 
     isReady = true;
@@ -701,6 +714,11 @@ class AppState extends ChangeNotifier {
 
   String _hashPassword(String email, String password) {
     return sha256.convert(utf8.encode('$email:$password')).toString();
+  }
+
+  T? _safeGet<T>(String key) {
+    final value = _store?.get<dynamic>(key);
+    return value is T ? value : null;
   }
 
   double _number(Object? value) {

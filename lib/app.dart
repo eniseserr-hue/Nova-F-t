@@ -15,14 +15,42 @@ class NovaFitApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'NOVA FIT',
       theme: AppTheme.dark,
-      home: Consumer<AppState>(
-        builder: (context, state, _) {
-          if (!state.isReady) {
-            return const Scaffold(body: Center(child: CircularProgressIndicator()));
-          }
-          return state.canOpenApp ? const AppShell() : const OnboardingScreen();
-        },
-      ),
+      home: const AuthGate(),
+    );
+  }
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    Widget child;
+    if (!state.isReady) {
+      child = const _SplashScreen(key: ValueKey('splash'));
+    } else if (state.canOpenApp) {
+      child = const AppShell(key: ValueKey('app-shell'));
+    } else {
+      child = const OnboardingScreen(key: ValueKey('onboarding'));
+    }
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 180),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      child: child,
+    );
+  }
+}
+
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(child: CircularProgressIndicator()),
     );
   }
 }
